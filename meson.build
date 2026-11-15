@@ -17,6 +17,15 @@ host_system = host_machine.system()
 is_windows = host_system == 'windows'
 is_mingw = is_windows and fc.get_id() == 'gcc'
 
+# The consumer of this dependency is a C++ executable: when the
+# library is built static, the C++ linker driver needs the Fortran
+# runtime spelled out (a shared libfortcuh2 carries the dependency in
+# its own DT_NEEDED, which is why only --default-library=static
+# surfaces the missing _gfortran_* symbols).
+if fc.get_id() == 'gcc'
+    _deps += fc.find_library('gfortran', required: true)
+endif
+
 # Conditional arguments
 _fargs += fc.get_supported_arguments(
     [
@@ -47,11 +56,21 @@ fortcuh2_dep = declare_dependency(
 
 if (not meson.is_subproject())
 
+    add_languages('cpp', required: true)
+
     cuh2exec = executable(
         'tmp_run',
         'main.f90',
         dependencies: fortcuh2_dep,
         fortran_args: _fargs,
     )
+
+    cxx_link = executable(
+        'fortcuh2_cxx_link',
+        'tests/cxx_link.cpp',
+        dependencies: fortcuh2_dep,
+        link_language: 'cpp',
+    )
+    test('cxx_static_link', cxx_link)
 
 endif
