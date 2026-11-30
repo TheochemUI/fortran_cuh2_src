@@ -39,3 +39,4 @@ build
 *.app
 
 
+.pixi/
