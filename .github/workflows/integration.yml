@@ -4,12 +4,15 @@ concurrency:
   cancel-in-progress: true
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
   test-integration:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Source
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: fortcuh2-src
 
