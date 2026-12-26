@@ -21,7 +21,10 @@ jobs:
 
       - name: Verify Raw GFortran Build
         run: |
-          gfortran eam_dat.f90 eamroutines.f90 eam_isoc.f90 main.f90 -o cuh2f
+          g++ -c -Ivesin vesin/vesin-single-build.cpp -o vesin-single-build.o
+          gfortran vesin/fortran/cdef.f90 vesin/fortran/vesin.f90 \
+            eam_dat.f90 vesin_cuh2.f90 eamroutines.f90 eam_isoc.f90 main.f90 \
+            vesin-single-build.o -lstdc++ -lpthread -o cuh2f
           ./cuh2f > output_raw.txt
           grep -q -- "-697.31345026617748" output_raw.txt
           grep -q "0.20293019483774868" output_raw.txt

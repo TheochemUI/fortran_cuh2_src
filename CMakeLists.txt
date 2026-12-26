@@ -14,7 +14,13 @@ add_library(vesin_internal STATIC vesin/vesin-single-build.cpp)
 target_include_directories(vesin_internal PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/vesin>
 )
-target_link_libraries(vesin_internal PUBLIC Threads::Threads)
+# A Fortran-only parent links with its Fortran driver. Carry the C++
+# runtime libraries that driver does not already supply.
+set(vesin_cxx_runtime ${CMAKE_CXX_IMPLICIT_LINK_LIBRARIES})
+if(CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES)
+    list(REMOVE_ITEM vesin_cxx_runtime ${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES})
+endif()
+target_link_libraries(vesin_internal PUBLIC Threads::Threads ${vesin_cxx_runtime})
 set_target_properties(vesin_internal PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # vesin Fortran interface, vendored at the same version as vesin/.
