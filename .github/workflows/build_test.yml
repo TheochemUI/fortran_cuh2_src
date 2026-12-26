@@ -35,6 +35,7 @@ jobs:
         run: |
           meson setup bbdir
           meson compile -C bbdir
+          meson test -C bbdir --print-errorlogs
           ./bbdir/tmp_run > output_meson.txt
           grep -q -- "-697.31345026617748" output_meson.txt
           grep -q "0.20293019483774868" output_meson.txt

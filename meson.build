@@ -126,6 +126,6 @@ if (not meson.is_subproject())
         dependencies: fortcuh2_dep,
         link_language: 'cpp',
     )
-    test('cxx_static_link', cxx_link)
+    test('cxx_static_link', cxx_link, args: files('tmp.con'))
 
 endif

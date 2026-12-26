@@ -60,6 +60,17 @@ target_link_libraries(your_target PRIVATE fortcuh2)
 The project provides a test runner (=tmp_run=) that processes =tmp.con= to
 compute energy and forces.
 
+The C++ test calls =c_force_eam= on the same 216 copper atoms and two
+hydrogen atoms. Pass the two atom counts by address and the dimension
+=3 * (216 + 2)= by value. Store the three box lengths together and
+each atom's coordinates in =x, y, z= order. The routine writes one
+energy and one force component per coordinate.
+
+Run =meson test -C bbdir --print-errorlogs= after compiling with Meson.
+The test checks the symbol, energy, largest signed force component and
+the sum of the forces along each axis. It also checks that all 654
+components are finite.
+
 ** System
 Compiler invocations without a build system, vesin first so its module files
 exist before the potential sources use them:
