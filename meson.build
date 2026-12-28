@@ -1,7 +1,7 @@
 project(
     'fortcuh2',
     ['fortran', 'cpp'],
-    version: '0.1.0',
+    version: '0.1.1',
     default_options: ['warning_level=3', 'debug=true', 'buildtype=debug'],
 )
 
@@ -25,6 +25,8 @@ is_mingw = is_windows and fc.get_id() == 'gcc'
 # surfaces the missing _gfortran_* symbols).
 if fc.get_id() == 'gcc'
     _deps += fc.find_library('gfortran', required: true)
+    # Round the product before the addition, as in the reference driver.
+    _fargs += ['-ffp-contract=off']
 endif
 
 # Conditional arguments
@@ -126,6 +128,6 @@ if (not meson.is_subproject())
         dependencies: fortcuh2_dep,
         link_language: 'cpp',
     )
-    test('cxx_static_link', cxx_link)
+    test('cxx_static_link', cxx_link, args: files('tmp.con'))
 
 endif

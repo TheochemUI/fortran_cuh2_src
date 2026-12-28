@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.16)
 project(fortcuh2
-    VERSION 0.1.0
+    VERSION 0.1.1
     LANGUAGES Fortran CXX
 )
 
@@ -14,7 +14,13 @@ add_library(vesin_internal STATIC vesin/vesin-single-build.cpp)
 target_include_directories(vesin_internal PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/vesin>
 )
-target_link_libraries(vesin_internal PUBLIC Threads::Threads)
+# A Fortran-only parent links with its Fortran driver. Carry the C++
+# runtime libraries that driver does not already supply.
+set(vesin_cxx_runtime ${CMAKE_CXX_IMPLICIT_LINK_LIBRARIES})
+if(CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES)
+    list(REMOVE_ITEM vesin_cxx_runtime ${CMAKE_Fortran_IMPLICIT_LINK_LIBRARIES})
+endif()
+target_link_libraries(vesin_internal PUBLIC Threads::Threads ${vesin_cxx_runtime})
 set_target_properties(vesin_internal PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # vesin Fortran interface, vendored at the same version as vesin/.
@@ -41,7 +47,8 @@ target_include_directories(fortcuh2
 )
 
 if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(fortcuh2 PRIVATE -Wno-return-type -Wno-unused-variable -fimplicit-none)
+    # Keep the reference driver and optimized builds on the same rounding steps.
+    target_compile_options(fortcuh2 PRIVATE -Wno-return-type -Wno-unused-variable -fimplicit-none -ffp-contract=off)
 endif()
 
 # Build the utility executable for non-subprojects

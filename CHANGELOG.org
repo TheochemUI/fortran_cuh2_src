@@ -1,0 +1,10 @@
+#+title: fortcuh2 release notes
+
+* 0.1.1 - 2026-12-28
+
+- Link the C++ neighbour list when building the potential directly
+  or as a dependency of a Fortran program.
+- Keep the reference energy and forces reproducible in optimised GNU
+  Fortran builds by rounding each product before the addition.
+- Exercise =c_force_eam= from C++ on 216 copper atoms and two hydrogen
+  atoms. Pass the dimension by value and check all 654 force components.
