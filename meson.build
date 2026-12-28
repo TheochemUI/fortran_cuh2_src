@@ -25,6 +25,8 @@ is_mingw = is_windows and fc.get_id() == 'gcc'
 # surfaces the missing _gfortran_* symbols).
 if fc.get_id() == 'gcc'
     _deps += fc.find_library('gfortran', required: true)
+    # Round the product before the addition, as in the reference driver.
+    _fargs += ['-ffp-contract=off']
 endif
 
 # Conditional arguments

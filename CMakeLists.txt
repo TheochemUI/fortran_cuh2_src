@@ -47,7 +47,8 @@ target_include_directories(fortcuh2
 )
 
 if(CMAKE_Fortran_COMPILER_ID STREQUAL "GNU")
-    target_compile_options(fortcuh2 PRIVATE -Wno-return-type -Wno-unused-variable -fimplicit-none)
+    # Keep the reference driver and optimized builds on the same rounding steps.
+    target_compile_options(fortcuh2 PRIVATE -Wno-return-type -Wno-unused-variable -fimplicit-none -ffp-contract=off)
 endif()
 
 # Build the utility executable for non-subprojects

@@ -67,6 +67,10 @@ each atom's coordinates in =x, y, z= order. The routine writes one
 energy and one force component per coordinate.
 
 Run =meson test -C bbdir --print-errorlogs= after compiling with Meson.
+
+The reference values below use a separate rounding step for each product and sum.
+The GNU Fortran builds in Meson and CMake use =-ffp-contract=off= to keep these steps separate.
+Use the same flag when compiling by hand with optimization on a processor that supports fused multiply-add.
 The test checks the symbol, energy, largest signed force component and
 the sum of the forces along each axis. It also checks that all 654
 components are finite.
