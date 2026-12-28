@@ -26,6 +26,7 @@ jobs:
             eam_dat.f90 vesin_cuh2.f90 eamroutines.f90 eam_isoc.f90 main.f90 \
             vesin-single-build.o -lstdc++ -lpthread -o cuh2f
           ./cuh2f > output_raw.txt
+          cat output_raw.txt
           grep -q -- "-697.31345026617748" output_raw.txt
           grep -q "0.20293019483774868" output_raw.txt
           test -f energy.out
@@ -37,6 +38,7 @@ jobs:
           meson compile -C bbdir
           meson test -C bbdir --print-errorlogs
           ./bbdir/tmp_run > output_meson.txt
+          cat output_meson.txt
           grep -q -- "-697.31345026617748" output_meson.txt
           grep -q "0.20293019483774868" output_meson.txt
 
@@ -45,6 +47,7 @@ jobs:
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build -j$(nproc)
           ./build/tmp_run > output_cmake.txt
+          cat output_cmake.txt
           grep -q -- "-697.31345026617748" output_cmake.txt
           grep -q "0.20293019483774868" output_cmake.txt
 
