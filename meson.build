@@ -1,7 +1,7 @@
 project(
     'fortcuh2',
     ['fortran', 'cpp'],
-    version: '0.1.1',
+    version: '0.2.0',
     default_options: ['warning_level=3', 'debug=true', 'buildtype=debug'],
 )
 
@@ -75,6 +75,22 @@ vesin_f_dep = declare_dependency(
     include_directories: vesin_fortran_lib.private_dir_include(),
 )
 _deps += [vesin_f_dep]
+
+# --------------------- rgsafemath (certified exp, norms, compensated sums)
+rgsafemath_f90_dep = dependency(
+    'rgsafemath_f90',
+    required: false,
+    fallback: ['rgsafemath', 'rgsafemath_f90_dep'],
+    default_options: ['build_fortran=true', 'build_tests=false'],
+)
+if not rgsafemath_f90_dep.found()
+    rgsafemath_proj = subproject(
+        'rgsafemath',
+        default_options: ['build_fortran=true', 'build_tests=false'],
+    )
+    rgsafemath_f90_dep = rgsafemath_proj.get_variable('rgsafemath_f90_dep')
+endif
+_deps += [rgsafemath_f90_dep]
 
 # --------------------- Project
 # Darwin: a gfortran-only dylib misses libc/libSystem (_exp, _memcpy,

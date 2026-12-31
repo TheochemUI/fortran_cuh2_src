@@ -25,8 +25,8 @@ jobs:
         run: |
           mkdir cmake-test && cd cmake-test
           cat << 'EOF' > CMakeLists.txt
-          cmake_minimum_required(VERSION 3.15)
-          project(downstream_test LANGUAGES Fortran)
+          cmake_minimum_required(VERSION 3.22)
+          project(downstream_test LANGUAGES C CXX Fortran)
           include(FetchContent)
           FetchContent_Declare(
             fortcuh2
@@ -47,11 +47,12 @@ jobs:
         run: |
           mkdir meson-test && cd meson-test
           mkdir subprojects
-          # Link the current source as the subproject directory
+          # Link the current source as the subproject directory and promote its wrap.
           ln -s ../../fortcuh2-src subprojects/fortcuh2
+          cp ../fortcuh2-src/subprojects/rgsafemath.wrap subprojects/
 
           cat << 'EOF' > meson.build
-          project('downstream_test', 'fortran')
+          project('downstream_test', 'c', 'cpp', 'fortran')
           fortcuh2_proj = subproject('fortcuh2')
           fortcuh2_dep = fortcuh2_proj.get_variable('fortcuh2_dep')
           executable('app', 'main.f90', dependencies: [fortcuh2_dep])
