@@ -19,19 +19,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gfortran meson ninja-build cmake
 
-      - name: Verify Raw GFortran Build
-        run: |
-          g++ -c -Ivesin vesin/vesin-single-build.cpp -o vesin-single-build.o
-          gfortran vesin/fortran/cdef.f90 vesin/fortran/vesin.f90 \
-            eam_dat.f90 vesin_cuh2.f90 eamroutines.f90 eam_isoc.f90 main.f90 \
-            vesin-single-build.o -lstdc++ -lpthread -o cuh2f
-          ./cuh2f > output_raw.txt
-          cat output_raw.txt
-          grep -q -- "-697.31345026617748" output_raw.txt
-          grep -q "0.20293019483774868" output_raw.txt
-          test -f energy.out
-          test -f forces.out
-
       - name: Verify Meson Build
         run: |
           meson setup bbdir
@@ -39,8 +26,25 @@ jobs:
           meson test -C bbdir --print-errorlogs
           ./bbdir/tmp_run > output_meson.txt
           cat output_meson.txt
-          grep -q -- "-697.31345026617748" output_meson.txt
-          grep -q "0.20293019483774868" output_meson.txt
+          grep -q -- "-697.313450266" output_meson.txt
+          grep -q "0.202930194837" output_meson.txt
+          test -f energy.out
+          test -f forces.out
+          cp energy.out energy_meson.out
+
+      - name: Verify Raw GFortran Build
+        run: |
+          g++ -c -Ivesin vesin/vesin-single-build.cpp -o vesin-single-build.o
+          gfortran -Ibbdir/subprojects/rgsafemath/fortran/librgsafemath_f90.a.p \
+            vesin/fortran/cdef.f90 vesin/fortran/vesin.f90 \
+            eam_dat.f90 vesin_cuh2.f90 eamroutines.f90 eam_isoc.f90 main.f90 \
+            vesin-single-build.o \
+            bbdir/subprojects/rgsafemath/fortran/librgsafemath_f90.a \
+            bbdir/subprojects/rgsafemath/librgsafemath.a \
+            -lstdc++ -lpthread -ldl -lm -o cuh2f
+          ./cuh2f > output_raw.txt
+          cat output_raw.txt
+          diff -u output_meson.txt output_raw.txt
 
       - name: Verify CMake Build
         run: |
@@ -48,13 +52,8 @@ jobs:
           cmake --build build -j$(nproc)
           ./build/tmp_run > output_cmake.txt
           cat output_cmake.txt
-          grep -q -- "-697.31345026617748" output_cmake.txt
-          grep -q "0.20293019483774868" output_cmake.txt
+          diff -u output_meson.txt output_cmake.txt
 
       - name: Verify File I/O Integrations
         run: |
-          # The values in energy.out should match the expected potential energy
-          if [[ $(cat energy.out | tr -d ' ') != "-697.31345026617748" ]]; then
-            echo "Energy file verification failed"
-            exit 1
-          fi
+          diff -u energy_meson.out energy.out

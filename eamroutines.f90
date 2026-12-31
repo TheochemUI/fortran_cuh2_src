@@ -10,6 +10,9 @@
 
 module eam_routines
   use eam_dat
+  use rgsafemath, only: wp, exp_certified, blue_norm2, dot2, repro_sum, &
+      comp_horner, rgsafemath_sum2_t, rgsafemath_sum2_init, &
+      rgsafemath_sum2_add, rgsafemath_sum2_value
   implicit none
   contains
 
@@ -62,7 +65,7 @@ module eam_routines
 
       subroutine eamh2cu()
 
-      use vesin_cuh2, only: vesin_cuh2_build, vnl_row, vnl_jlist
+      use vesin_cuh2, only: vesin_cuh2_build, vnl_row, vnl_jlist, vnl_npairs
 
       IMPLICIT NONE
 
@@ -70,24 +73,27 @@ module eam_routines
       REAL*8 rho(maxatoms),dFdrho(maxatoms),dr(3),dummy
       REAL*8 rhoij,f_phi,rhoji,f_rhoij,drhoji_r,time,rij
       REAL*8 phiij,del,dphiijdr_r,drhoij_r,f_rhoji
-      REAL*8 dfdrhoi,rhoi,embedi,embed,phi,sum2,fact
+      REAL*8 dfdrhoi,rhoi,embedi,sum2,fact
+      type(rgsafemath_sum2_t) :: rho_acc(maxatoms), fa_acc(maxcoo)
+      real(wp), allocatable :: energy_terms(:)
       INTEGER jcuq,im,icuq,jh,ih,ixyz,jcoo,iat,icoo,jcl,jat
       INTEGER  jcucl,icucl,icl
-      INTEGER kpr,ierr
+      INTEGER kpr,ierr,nenergy
 
 
 
-      Utot = 0.
+      Utot = 0.0_wp
+      time = 0.0_wp
       do icoo = 1,ncoo
-         fa(icoo) = 0.
+         fa(icoo) = 0.0_wp
+         fa_acc(icoo) = rgsafemath_sum2_init()
       enddo
 
 
-      fact = 1./float(nimpo*nimrp)
-      phi = 0.
-      embed = 0.
+      fact = 1.0_wp/real(nimpo*nimrp, wp)
       do iat = 1,natoms
-        rho(iat) = 0.
+        rho(iat) = 0.0_wp
+        rho_acc(iat) = rgsafemath_sum2_init()
       enddo
 
 
@@ -101,6 +107,9 @@ module eam_routines
       call vesin_cuh2_build(natoms, ra, PL, rskin, ierr)
       if (ierr .ne. 0) stop
 
+      allocate(energy_terms(max(vnl_npairs + natoms, 1)))
+      nenergy = 0
+
 ! Rows are visited with iat ascending and jat ascending within a row. Cu
 ! atoms hold indices 1..nCuCl and H atoms the rest, so each Cu row lists its
 ! Cu neighbours before its H neighbours and the H rows come last: the same
@@ -108,74 +117,80 @@ module eam_routines
       do iat = 1,natoms
         do kpr = vnl_row(iat),vnl_row(iat+1) - 1
           jat = vnl_jlist(kpr)
-          sum2 = 0.
           do ixyz = 1,3
             icoo = 3*(iat - 1) + ixyz
             jcoo = 3*(jat - 1) + ixyz
             del = ra(jcoo) - ra(icoo)
-            if (ABS(del) .gt. 0.5*PL(ixyz))del = del*(1. - PL(ixyz)/ABS(del))
-            sum2 = sum2 + del**2
+            if (ABS(del) .gt. 0.5_wp*PL(ixyz)) del = del*(1.0_wp - PL(ixyz)/ABS(del))
             dr(ixyz) = del
           enddo
 
-          if (sum2 .le. 0.)  goto 999
+          sum2 = dot2(dr, dr)
+          if (sum2 .le. 0.0_wp)  goto 999
           if (sum2 .ge. rcut2) cycle
-          rij = SQRT(sum2)
+          rij = blue_norm2(dr)
 
           if (iat .le. nCuCl .and. jat .le. nCuCl) then    ! Cu-Cu
             CALL EAMPhiCuCu(rij,phiij,dphiijdr_r)
-            phi = phi + phiij
+            nenergy = nenergy + 1
+            energy_terms(nenergy) = phiij
 
             CALL EAMRhoCu (rij, rhoij, dummy, 0)  ! 0:  don't calculate derivative.
 
             rhoji = rhoij
-            rho(iat) = rho(iat) + rhoij
-            rho(jat) = rho(jat) + rhoji
+            call rgsafemath_sum2_add(rho_acc(iat), rhoij)
+            call rgsafemath_sum2_add(rho_acc(jat), rhoji)
 
             do ixyz = 1,3
               icoo = 3*(iat - 1) + ixyz
               jcoo = 3*(jat - 1) + ixyz
               f_phi = dr(ixyz)*dphiijdr_r
-              fa(icoo) = fa(icoo) + f_phi
-              fa(jcoo) = fa(jcoo) - f_phi
+              call rgsafemath_sum2_add(fa_acc(icoo), f_phi)
+              call rgsafemath_sum2_add(fa_acc(jcoo), -f_phi)
             enddo
 
           else if (iat .le. nCuCl) then                    ! Cu-H
             CALL EAMPhiHCu(rij,phiij,dphiijdr_r)
-            phi = phi + phiij*fact
+            nenergy = nenergy + 1
+            energy_terms(nenergy) = phiij*fact
 
             CALL EAMRhoH (rij, rhoij, dummy, 0)
 
             CALL EAMRhoCu (rij, rhoji, dummy, 0)
 
-            rho(iat) = rho(iat) + rhoij*fact
-            rho(jat) = rho(jat) + rhoji
+            call rgsafemath_sum2_add(rho_acc(iat), rhoij*fact)
+            call rgsafemath_sum2_add(rho_acc(jat), rhoji)
             do ixyz = 1,3
               icoo = 3*(iat - 1) + ixyz
               jcoo = 3*(jat - 1) + ixyz
               f_phi = dr(ixyz)*dphiijdr_r*fact
-              fa(icoo) = fa(icoo) + f_phi
-              fa(jcoo) = fa(jcoo) - f_phi
+              call rgsafemath_sum2_add(fa_acc(icoo), f_phi)
+              call rgsafemath_sum2_add(fa_acc(jcoo), -f_phi)
             enddo
 
           else                                             ! H-H
             CALL EAMPhiHH(rij,phiij,dphiijdr_r)
-            phi = phi + phiij*fact
+            nenergy = nenergy + 1
+            energy_terms(nenergy) = phiij*fact
 
             CALL EAMRhoH (rij, rhoij, dummy, 0)
             rhoji = rhoij
-            rho(iat) = rho(iat) + rhoij
-            rho(jat) = rho(jat) + rhoji
+            call rgsafemath_sum2_add(rho_acc(iat), rhoij)
+            call rgsafemath_sum2_add(rho_acc(jat), rhoji)
 
             do ixyz = 1,3
               icoo = 3*(iat - 1) + ixyz
               jcoo = 3*(jat - 1) + ixyz
               f_phi = dr(ixyz)*dphiijdr_r*fact
-              fa(icoo) = fa(icoo) + f_phi
-              fa(jcoo) = fa(jcoo) - f_phi
+              call rgsafemath_sum2_add(fa_acc(icoo), f_phi)
+              call rgsafemath_sum2_add(fa_acc(jcoo), -f_phi)
             enddo
           endif
         enddo
+      enddo
+
+      do iat = 1,natoms
+        rho(iat) = rgsafemath_sum2_value(rho_acc(iat))
       enddo
 
       do iCuCl = 1,nCuCl
@@ -183,7 +198,8 @@ module eam_routines
         iat = iatclass(icl)
         rhoi = rho(iat)
         CALL EAMFCu(rhoi,embedi,dFdrhoi)
-        embed = embed + embedi
+        nenergy = nenergy + 1
+        energy_terms(nenergy) = embedi
         dFdrho(iat) = dFdrhoi
       enddo
 
@@ -193,7 +209,8 @@ module eam_routines
           iat = iatclass(icl) + (im - 1)
           rhoi = rho(iat)
           CALL EAMFH(rhoi,embedi,dFdrhoi)
-          embed = embed + embedi*fact
+          nenergy = nenergy + 1
+          energy_terms(nenergy) = embedi*fact
           dFdrho(iat) = dFdrhoi*fact
         enddo
       enddo
@@ -202,18 +219,17 @@ module eam_routines
       do iat = 1,natoms
         do kpr = vnl_row(iat),vnl_row(iat+1) - 1
           jat = vnl_jlist(kpr)
-          sum2 = 0.
           do ixyz = 1,3
             icoo = 3*(iat - 1) + ixyz
             jcoo = 3*(jat - 1) + ixyz
             del = ra(jcoo) - ra(icoo)
-            if (ABS(del) .gt. 0.5*PL(ixyz))del = del*(1. - PL(ixyz)/ABS(del))
-            sum2 = sum2 + del**2
+            if (ABS(del) .gt. 0.5_wp*PL(ixyz)) del = del*(1.0_wp - PL(ixyz)/ABS(del))
             dr(ixyz) = del
           enddo
 
+          sum2 = dot2(dr, dr)
           if (sum2 .ge. rcut2) cycle
-          rij = SQRT(sum2)
+          rij = blue_norm2(dr)
 
           if (iat .le. nCuCl .and. jat .le. nCuCl) then    ! Cu-Cu
             CALL EAMRhoCu (rij, dummy, drhoij_r, 1)   ! 1:  do calculate derivative
@@ -234,14 +250,23 @@ module eam_routines
             jcoo = 3*(jat - 1) + ixyz
             f_rhoij = dr(ixyz)*drhoij_r*dFdrho(iat)
             f_rhoji = -dr(ixyz)*drhoji_r*dFdrho(jat)
-            fa(icoo) = fa(icoo) + f_rhoij - f_rhoji
-            fa(jcoo) = fa(jcoo) - f_rhoij + f_rhoji
+            call rgsafemath_sum2_add(fa_acc(icoo), f_rhoij)
+            call rgsafemath_sum2_add(fa_acc(icoo), -f_rhoji)
+            call rgsafemath_sum2_add(fa_acc(jcoo), -f_rhoij)
+            call rgsafemath_sum2_add(fa_acc(jcoo), f_rhoji)
           enddo
         enddo
       enddo
 
+      do icoo = 1,ncoo
+        fa(icoo) = rgsafemath_sum2_value(fa_acc(icoo))
+      enddo
 
-      Utot = phi + embed
+      if (nenergy .gt. 0) then
+        Utot = repro_sum(energy_terms(1:nenergy))
+      else
+        Utot = 0.0_wp
+      endif
 
 201   format(i5,3g13.6)
 
@@ -258,19 +283,11 @@ module eam_routines
       subroutine  EAMFCu (rhotot, embedE, dFdrho)
 
       IMPLICIT NONE
-      REAL*8 rhotot2,rhotot3,rhotot4,rhotot5,rhotot6,rhotot7,rhotot8,embede,rhotot,dfdrho
+      REAL*8 embede,rhotot,dfdrho
 
-      rhotot2 = rhotot**2
-      rhotot3 = rhotot2*rhotot
-      rhotot4 = rhotot3*rhotot
-      rhotot5 = rhotot4*rhotot
-      rhotot6 = rhotot5*rhotot
-      rhotot7 = rhotot6*rhotot
-      rhotot8 = rhotot7*rhotot
-
-      embedE = FCu1*rhotot + FCu2*rhotot2 + FCu3*rhotot3 + FCu4*rhotot4 + FCu5*rhotot5 + FCu6*rhotot6 + FCu7*rhotot7 + FCu8*rhotot8
-      dFdrho = FCu1 + 2.*FCu2*rhotot + 3.*FCu3*rhotot2 + 4.*FCu4*rhotot3 + 5.*FCu5*rhotot4 + 6.*FCu6*rhotot5 + 7.*FCu7*rhotot6 + &
-           & 8. * FCu8*rhotot7
+      embedE = comp_horner([FCu8, FCu7, FCu6, FCu5, FCu4, FCu3, FCu2, FCu1, 0.0_wp], rhotot)
+      dFdrho = comp_horner([8.0_wp*FCu8, 7.0_wp*FCu7, 6.0_wp*FCu6, 5.0_wp*FCu5, &
+           & 4.0_wp*FCu4, 3.0_wp*FCu3, 2.0_wp*FCu2, FCu1], rhotot)
 
       return
     end subroutine EAMFCu
@@ -280,15 +297,10 @@ module eam_routines
       subroutine  EAMFH (rhotot, embedE, dFdrho)
 
       IMPLICIT NONE
-      REAL*8 rhotot2,rhotot3,rhotot4,rhotot5,rhotot,embede,dfdrho
+      REAL*8 rhotot,embede,dfdrho
 
-      rhotot2 = rhotot**2
-      rhotot3 = rhotot2*rhotot
-      rhotot4 = rhotot3*rhotot
-      rhotot5 = rhotot4*rhotot
-
-      embedE = FH1*rhotot + FH2*rhotot2 + FH3*rhotot3 + FH4*rhotot4 + FH5*rhotot5
-      dFdrho = FH1 + 2.*FH2*rhotot + 3.*FH3*rhotot2 + 4.*FH4*rhotot3 + 5.*FH5*rhotot4
+      embedE = comp_horner([FH5, FH4, FH3, FH2, FH1, 0.0_wp], rhotot)
+      dFdrho = comp_horner([5.0_wp*FH5, 4.0_wp*FH4, 3.0_wp*FH3, 2.0_wp*FH2, FH1], rhotot)
 
       return
     end subroutine EAMFH
@@ -301,8 +313,8 @@ module eam_routines
       IMPLICIT NONE
       REAL*8 term1,term2,phiij,dphidroverr,R
 
-      term1 = DACuCu*EXP(-alphaACuCu*R)
-      term2 = DBCuCu*EXP(-alphaBCuCu*R)
+      term1 = DACuCu*exp_certified(-alphaACuCu*R)
+      term2 = DBCuCu*exp_certified(-alphaBCuCu*R)
       phiij = term1 + term2 - phicutCuCu
       dphidroverr = -(alphaACuCu*term1 + alphaBCuCu*term2)/R
 
@@ -317,8 +329,8 @@ module eam_routines
       IMPLICIT NONE
       REAL*8 term1,term2,phiij,dphidroverr,R
 
-      term1 = DAHCu*EXP(-alphaAHCu*R)
-      term2 = DBHCu*EXP(-alphaBHCu*R)
+      term1 = DAHCu*exp_certified(-alphaAHCu*R)
+      term2 = DBHCu*exp_certified(-alphaBHCu*R)
       phiij = term1 + term2 - phicutHCu
       dphidroverr = -(alphaAHCu*term1 + alphaBHCu*term2)/R
 
@@ -333,8 +345,8 @@ module eam_routines
       IMPLICIT NONE
       REAL*8 term1,term2,phiij,dphidroverr,R
 
-      term1 = DAHH*EXP(-alphaAHH*R)
-      term2 = DBHH*EXP(-alphaBHH*R)
+      term1 = DAHH*exp_certified(-alphaAHH*R)
+      term2 = DBHH*exp_certified(-alphaBHH*R)
       phiij = term1 + term2 - phicutHH
       dphidroverr = -(alphaAHH*term1 + alphaBHH*term2)/R
 
@@ -350,9 +362,9 @@ module eam_routines
       REAL*8 R,term1,rinv,term2,term3,rho,drhodroverr
       INTEGER indic
 
-      Rinv = 1.0/R
-      term1 = EXP(-betaACu*R)
-      term2 = gammaCu*EXP(-betaBCu*R)
+      Rinv = 1.0_wp/R
+      term1 = exp_certified(-betaACu*R)
+      term2 = gammaCu*exp_certified(-betaBCu*R)
       term3 = scaleCu * R**netaCu
 
       rho = term3 * (term1 + term2)
@@ -371,9 +383,9 @@ module eam_routines
       REAL*8 R,term1,rinv,term2,term3,rho,drhodroverr
       INTEGER indic
 
-      Rinv = 1.0/R
-      term1 = EXP(-betaAH*R)
-      term2 = gammaH*EXP(-betaBH*R)
+      Rinv = 1.0_wp/R
+      term1 = exp_certified(-betaAH*R)
+      term2 = gammaH*exp_certified(-betaBH*R)
       term3 = scaleH * R**netaH
 
       rho = term3 * (term1 + term2)
