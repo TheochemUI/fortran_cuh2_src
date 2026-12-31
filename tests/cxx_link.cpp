@@ -73,5 +73,15 @@ int main(int argc, char** argv)
         std::cerr << "Energy " << energy << ", max force " << maximum << '\n';
         return 6;
     }
+
+    // Re-evaluating the same structure must reproduce every bit identically.
+    double energy2 = std::numeric_limits<double>::quiet_NaN();
+    std::array<double, ndim> forces2;
+    forces2.fill(energy2);
+    fp(counts, ndim, box, positions.data(), forces2.data(), &energy2);
+    if (energy2 != energy || forces2 != forces) {
+        std::cerr << "Repeated evaluation was not bit-reproducible\n";
+        return 7;
+    }
     return 0;
 }

@@ -76,6 +76,22 @@ vesin_f_dep = declare_dependency(
 )
 _deps += [vesin_f_dep]
 
+# --------------------- rgsafemath (certified exp, norms, compensated sums)
+rgsafemath_f90_dep = dependency(
+    'rgsafemath_f90',
+    required: false,
+    fallback: ['rgsafemath', 'rgsafemath_f90_dep'],
+    default_options: ['build_fortran=true', 'build_tests=false'],
+)
+if not rgsafemath_f90_dep.found()
+    rgsafemath_proj = subproject(
+        'rgsafemath',
+        default_options: ['build_fortran=true', 'build_tests=false'],
+    )
+    rgsafemath_f90_dep = rgsafemath_proj.get_variable('rgsafemath_f90_dep')
+endif
+_deps += [rgsafemath_f90_dep]
+
 # --------------------- Project
 # Darwin: a gfortran-only dylib misses libc/libSystem (_exp, _memcpy,
 # _memset); shared-lib links are flaky on conda macOS runners. Build static
