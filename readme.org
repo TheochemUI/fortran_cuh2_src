@@ -1,6 +1,6 @@
 #+TITLE: fortcuh2: Copper-Hydrogen EAM Potential
 #+AUTHOR: eOn Development Team
-#+VERSION: 0.1.1
+#+VERSION: 0.2.0
 
 * Introduction
 This repository contains the Fortran source for a Copper-Hydrogen potential from
@@ -25,7 +25,7 @@ To include this potential in a Meson project, create =subprojects/fortcuh2.wrap=
 [wrap-git]
 directory = fortcuh2
 url = https://github.com/TheochemUI/fortran_cuh2_src.git
-revision = v0.1.1
+revision = v0.2.0
 #+END_SRC
 
 Then, add these lines to your =meson.build= to link the dependency:
@@ -49,7 +49,7 @@ include(FetchContent)
 FetchContent_Declare(
     fortcuh2
     GIT_REPOSITORY https://github.com/TheochemUI/fortran_cuh2_src.git
-    GIT_TAG v0.1.1
+    GIT_TAG v0.2.0
 )
 
 FetchContent_MakeAvailable(fortcuh2)

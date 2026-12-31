@@ -1,7 +1,7 @@
 project(
     'fortcuh2',
     ['fortran', 'cpp'],
-    version: '0.1.1',
+    version: '0.2.0',
     default_options: ['warning_level=3', 'debug=true', 'buildtype=debug'],
 )
 
